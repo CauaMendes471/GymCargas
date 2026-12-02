@@ -159,9 +159,10 @@ class _GymDashboardState extends State<GymDashboard> {
         final inicioSemana =
             agora.subtract(Duration(days: agora.weekday % 7));
         final esSemana = treinos.where((doc) {
-          final data = doc['data_treino'] as Timestamp?;
-          if (data == null) return false;
-          return data.toDate().isAfter(
+          final d = doc.data() as Map<String, dynamic>?;
+          final raw = d?['data_treino'];
+          if (raw is! Timestamp) return false;
+          return raw.toDate().isAfter(
               inicioSemana.subtract(const Duration(days: 1)));
         }).length;
 
@@ -170,9 +171,10 @@ class _GymDashboardState extends State<GymDashboard> {
         // abrir o(s) treino(s) daquele dia ao tocar na célula.
         final Map<String, List<QueryDocumentSnapshot>> treinosPorDia = {};
         for (final doc in treinos) {
-          final ts = doc['data_treino'] as Timestamp?;
-          if (ts == null) continue;
-          final chave = DateFormat('yyyy-MM-dd').format(ts.toDate());
+          final d = doc.data() as Map<String, dynamic>?;
+          final raw = d?['data_treino'];
+          if (raw is! Timestamp) continue;
+          final chave = DateFormat('yyyy-MM-dd').format(raw.toDate());
           treinosPorDia.putIfAbsent(chave, () => []).add(doc);
         }
 
@@ -355,12 +357,16 @@ class _GymDashboardState extends State<GymDashboard> {
 
     // Volume total por dia (soma de 'volume_total' de todos os treinos
     // daquele dia), usado para graduar a intensidade da cor da célula.
+    // Acessa sempre via .data() (Map), pois DocumentSnapshot['campo']
+    // lança exceção quando o campo não existe (ex: treinos salvos antes
+    // de 'volume_total' existir) — Map['campo'] retorna null nesse caso.
     final Map<String, double> volumePorDia = {
       for (final entry in treinosPorDia.entries)
-        entry.key: entry.value.fold<double>(
-            0,
-            (soma, doc) =>
-                soma + ((doc['volume_total'] as num?)?.toDouble() ?? 0)),
+        entry.key: entry.value.fold<double>(0, (soma, doc) {
+          final d = doc.data() as Map<String, dynamic>?;
+          final v = (d?['volume_total'] as num?)?.toDouble() ?? 0;
+          return soma + v;
+        }),
     };
     final double maxVolumeDia = volumePorDia.values.isEmpty
         ? 0
@@ -611,8 +617,10 @@ class _GymDashboardState extends State<GymDashboard> {
   // ── CARD DO TREINO (com editar / copiar / excluir) ─────────────────────────
   Widget _buildTreinoCard(QueryDocumentSnapshot doc, String uid) {
     final data = doc.data() as Map<String, dynamic>;
-    final dataFormatada = DateFormat('dd/MM/yyyy')
-        .format((data['data_treino'] as Timestamp).toDate());
+    final rawData = data['data_treino'];
+    final dataFormatada = rawData is Timestamp
+        ? DateFormat('dd/MM/yyyy').format(rawData.toDate())
+        : '-';
     final exercicios = (data['exercicios'] as List? ?? []);
     final totalSeries = exercicios.fold<int>(
         0, (s, ex) => s + ((ex['series'] as List?)?.length ?? 0));
@@ -849,6 +857,8 @@ class _GymDashboardState extends State<GymDashboard> {
   }
 
   Future<void> _excluirTreino(QueryDocumentSnapshot doc) async {
+    final nomeTreino =
+        (doc.data() as Map<String, dynamic>?)?['nome_treino'] ?? 'Treino';
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -859,7 +869,7 @@ class _GymDashboardState extends State<GymDashboard> {
             style: TextStyle(
                 color: Colors.white, fontWeight: FontWeight.bold)),
         content: Text(
-            'Tem certeza que quer excluir "${doc['nome_treino']}"?',
+            'Tem certeza que quer excluir "$nomeTreino"?',
             style: const TextStyle(color: Colors.white60)),
         actions: [
           TextButton(
@@ -965,7 +975,8 @@ class _GymDashboardState extends State<GymDashboard> {
 
                 // Filtra por busca
                 var treinos = snap.data!.docs.where((doc) {
-                  final nome = (doc['nome_treino'] ?? '')
+                  final d = doc.data() as Map<String, dynamic>?;
+                  final nome = (d?['nome_treino'] ?? '')
                       .toString()
                       .toLowerCase();
                   return nome.contains(_termoBusca);
@@ -973,18 +984,24 @@ class _GymDashboardState extends State<GymDashboard> {
 
                 // Ordena conforme seleção
                 if (_ordemHistorico == 'nome') {
-                  treinos.sort((a, b) =>
-                      (a['nome_treino'] ?? '').toString()
-                          .compareTo((b['nome_treino'] ?? '').toString()));
+                  treinos.sort((a, b) {
+                    final da = a.data() as Map<String, dynamic>?;
+                    final db = b.data() as Map<String, dynamic>?;
+                    return (da?['nome_treino'] ?? '')
+                        .toString()
+                        .compareTo((db?['nome_treino'] ?? '').toString());
+                  });
                 } else if (_ordemHistorico == 'volume') {
                   // Lê o volume já calculado e persistido no Firestore
-                  // (campo 'volume_total', gravado em _salvarTreino())
-                  // em vez de recalcular somando carga × reps aqui.
-                  treinos.sort((a, b) =>
-                      ((b['volume_total'] as num?)?.toDouble() ?? 0.0)
-                          .compareTo(
-                              (a['volume_total'] as num?)?.toDouble() ??
-                                  0.0));
+                  // (campo 'volume_total', gravado em _salvarTreino()).
+                  // Treinos antigos sem esse campo contam como volume 0.
+                  treinos.sort((a, b) {
+                    final da = a.data() as Map<String, dynamic>?;
+                    final db = b.data() as Map<String, dynamic>?;
+                    final volA = (da?['volume_total'] as num?)?.toDouble() ?? 0.0;
+                    final volB = (db?['volume_total'] as num?)?.toDouble() ?? 0.0;
+                    return volB.compareTo(volA);
+                  });
                 }
                 // 'data' já vem ordenado do Firestore
 
@@ -1116,7 +1133,8 @@ class _GymDashboardState extends State<GymDashboard> {
   Future<void> _compartilharTreino(QueryDocumentSnapshot doc) async {
     final data = doc.data() as Map<String, dynamic>;
     final nome = data['nome_treino'] ?? 'Treino';
-    final ts = data['data_treino'] as Timestamp?;
+    final rawTs = data['data_treino'];
+    final ts = rawTs is Timestamp ? rawTs : null;
     final dataStr = ts != null
         ? DateFormat('dd/MM/yyyy').format(ts.toDate())
         : '-';

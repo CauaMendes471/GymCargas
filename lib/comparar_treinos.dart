@@ -49,8 +49,9 @@ class _CompararTreinosPageState extends State<CompararTreinosPage> {
   }
 
   double _calcularVolume(QueryDocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>?;
     double v = 0;
-    for (final ex in (doc['exercicios'] as List? ?? [])) {
+    for (final ex in (data?['exercicios'] as List? ?? [])) {
       for (final s in (ex['series'] as List? ?? [])) {
         v += (double.tryParse(s['carga']?.toString() ?? '') ?? 0) *
             (double.tryParse(s['reps']?.toString() ?? '') ?? 0);
@@ -60,8 +61,9 @@ class _CompararTreinosPageState extends State<CompararTreinosPage> {
   }
 
   double _cargaMaxExercicio(QueryDocumentSnapshot doc, String nomeEx) {
+    final data = doc.data() as Map<String, dynamic>?;
     double max = 0;
-    for (final ex in (doc['exercicios'] as List? ?? [])) {
+    for (final ex in (data?['exercicios'] as List? ?? [])) {
       if ((ex['nome'] as String? ?? '').toLowerCase() ==
           nomeEx.toLowerCase()) {
         for (final s in (ex['series'] as List? ?? [])) {
@@ -74,7 +76,8 @@ class _CompararTreinosPageState extends State<CompararTreinosPage> {
   }
 
   Set<String> _exerciciosDoTreino(QueryDocumentSnapshot doc) {
-    return (doc['exercicios'] as List? ?? [])
+    final data = doc.data() as Map<String, dynamic>?;
+    return (data?['exercicios'] as List? ?? [])
         .map((ex) =>
             ((ex['nome'] as String? ?? '').trim().toLowerCase()))
         .where((n) => n.isNotEmpty)
@@ -248,8 +251,10 @@ class _CompararTreinosPageState extends State<CompararTreinosPage> {
                 itemCount: _todosTreinos.length,
                 itemBuilder: (_, i) {
                   final doc = _todosTreinos[i];
-                  final nome = doc['nome_treino'] ?? '-';
-                  final ts = doc['data_treino'] as Timestamp?;
+                  final docData = doc.data() as Map<String, dynamic>?;
+                  final nome = docData?['nome_treino'] ?? '-';
+                  final rawTs = docData?['data_treino'];
+                  final ts = rawTs is Timestamp ? rawTs : null;
                   final data = ts != null
                       ? DateFormat('dd/MM/yyyy')
                           .format(ts.toDate())

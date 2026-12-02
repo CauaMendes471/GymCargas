@@ -25,7 +25,7 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
   List<Map<String, dynamic>> _pontos = [];
   List<Map<String, dynamic>> _pontosVolume = [];
   bool _carregando = true;
-  int _abaGrafico = 0; // 0=carga, 1=toneladas
+  int _modo = 0; // 0 = Por Exercício, 1 = Por Treino
 
   // Filtro de treino para o gráfico de toneladas
   List<String> _nomesTreinos = [];
@@ -207,59 +207,13 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('BUSCAR EXERCÍCIO',
-                          style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.2)),
-                      const SizedBox(height: 10),
-                      _buildSearchBar(),
-                      const SizedBox(height: 12),
-                      if (_exerciciosFiltrados.isNotEmpty)
-                        _buildExercicioChips(),
-                      const SizedBox(height: 24),
-                      if (_exercicioSelecionado != null) ...[
-                        Row(children: [
-                          const Icon(Icons.fitness_center,
-                              color: Colors.orangeAccent, size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _exercicioSelecionado!,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16),
-                            ),
-                          ),
-                        ]),
-                        const SizedBox(height: 20),
-                      ],
-                      if (_pontos.isEmpty)
-                        _buildSemDados()
-                      else ...[
-                        _buildResumo(),
-                        const SizedBox(height: 24),
-                        _buildSeletorGrafico(),
-                        const SizedBox(height: 16),
-                        if (_abaGrafico == 0)
-                          _buildGraficoCarga()
-                        else ...[
-                          _buildFiltroDeTreino(),
-                          const SizedBox(height: 12),
-                          _buildGraficoVolume(),
-                        ],
-                        const SizedBox(height: 24),
-                        const Text('HISTÓRICO DETALHADO',
-                            style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.2)),
-                        const SizedBox(height: 12),
-                        _buildListaHistorico(),
-                      ],
+                      // Decide tudo que vem abaixo — sempre o primeiro elemento da tela.
+                      _buildModoSwitch(),
+                      const SizedBox(height: 22),
+                      if (_modo == 0)
+                        ..._buildConteudoExercicio()
+                      else
+                        ..._buildConteudoTreino(),
                       const SizedBox(height: 24),
                       _buildBotaoAdicionarExercicio(),
                       const SizedBox(height: 32),
@@ -513,42 +467,62 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
     );
   }
 
-  // ── SELETOR DE GRÁFICO (2 abas) ─────────────────────────────────────────────
-  Widget _buildSeletorGrafico() {
-    const opcoes = ['Carga Máx', 'Toneladas'];
+  // ── LABEL PADRÃO DE SEÇÃO ───────────────────────────────────────────────────
+  Widget _buildLabel(String texto) => Text(texto,
+      style: const TextStyle(
+          color: Colors.white70,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1.2));
+
+  // ── SELETOR DE MODO (substitui o antigo seletor de gráfico) ─────────────────
+  // Fica sempre no topo da tela e decide todo o conteúdo abaixo — não troca
+  // só o tipo de gráfico, troca o escopo inteiro (exercício vs. treino).
+  Widget _buildModoSwitch() {
+    final opcoes = [
+      (label: 'Por Exercício', icon: Icons.show_chart_rounded, cor: Colors.orangeAccent),
+      (label: 'Por Treino', icon: Icons.bar_chart_rounded, cor: Colors.greenAccent),
+    ];
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white10),
       ),
       child: Row(
         children: List.generate(opcoes.length, (i) {
-          final sel = _abaGrafico == i;
+          final sel = _modo == i;
+          final opcao = opcoes[i];
           return Expanded(
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: () => setState(() => _abaGrafico = i),
-                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _modo = i),
+                borderRadius: BorderRadius.circular(10),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
                   decoration: BoxDecoration(
-                    color:
-                        sel ? Colors.orangeAccent : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    color: sel ? opcao.cor : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Text(opcoes[i],
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: sel ? Colors.black : Colors.white54,
-                        fontSize: 12,
-                        fontWeight: sel
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      )),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(opcao.icon,
+                          size: 16,
+                          color: sel ? Colors.black : Colors.white54),
+                      const SizedBox(width: 6),
+                      Text(opcao.label,
+                          style: TextStyle(
+                            color: sel ? Colors.black : Colors.white54,
+                            fontSize: 13,
+                            fontWeight:
+                                sel ? FontWeight.bold : FontWeight.normal,
+                          )),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -556,6 +530,112 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
         }),
       ),
     );
+  }
+
+  // ── LINHA DE CONTEXTO ───────────────────────────────────────────────────────
+  // Deixa explícito o que está sendo mostrado abaixo do seletor de modo,
+  // pra nunca deixar dúvida sobre o escopo atual (exercício x treino).
+  Widget _buildContexto({
+    required IconData icon,
+    required Color cor,
+    required String titulo,
+    required String subtitulo,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: cor.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, color: cor, size: 15),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(titulo,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14.5)),
+              const SizedBox(height: 1),
+              Text(subtitulo,
+                  style: const TextStyle(
+                      color: Colors.white38, fontSize: 10.5)),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  // ── CONTEÚDO DO MODO "POR EXERCÍCIO" ────────────────────────────────────────
+  List<Widget> _buildConteudoExercicio() {
+    return [
+      _buildLabel('BUSCAR EXERCÍCIO'),
+      const SizedBox(height: 10),
+      _buildSearchBar(),
+      const SizedBox(height: 12),
+      if (_exerciciosFiltrados.isNotEmpty) _buildExercicioChips(),
+      const SizedBox(height: 20),
+      if (_exercicioSelecionado != null) ...[
+        _buildContexto(
+          icon: Icons.fitness_center,
+          cor: Colors.orangeAccent,
+          titulo: _exercicioSelecionado!,
+          subtitulo: 'Carga máxima ao longo do tempo',
+        ),
+        const SizedBox(height: 20),
+      ],
+      if (_pontos.isEmpty)
+        _buildSemDados()
+      else ...[
+        _buildResumo(),
+        const SizedBox(height: 20),
+        _buildGraficoCarga(),
+        const SizedBox(height: 24),
+        _buildLabel('HISTÓRICO DETALHADO'),
+        const SizedBox(height: 12),
+        _buildListaHistorico(),
+      ],
+    ];
+  }
+
+  // ── CONTEÚDO DO MODO "POR TREINO" ───────────────────────────────────────────
+  List<Widget> _buildConteudoTreino() {
+    return [
+      _buildFiltroDeTreino(),
+      if (_nomesTreinos.isNotEmpty) const SizedBox(height: 16),
+      _buildContexto(
+        icon: Icons.bar_chart_rounded,
+        cor: Colors.greenAccent,
+        titulo: _treinoFiltro ?? 'Todos os treinos',
+        subtitulo: 'Volume total (carga × repetições) por sessão',
+      ),
+      const SizedBox(height: 20),
+      if (_pontosVolume.isEmpty)
+        _buildSemDados(
+            'Nenhum dado encontrado para este treino.\nVerifique se as cargas foram preenchidas.')
+      else ...[
+        _buildResumoVolume(),
+        const SizedBox(height: 20),
+        _buildGraficoVolume(),
+        const SizedBox(height: 24),
+        _buildLabel('HISTÓRICO DETALHADO'),
+        const SizedBox(height: 12),
+        _buildListaHistoricoVolume(),
+      ],
+    ];
   }
 
   // ── GRÁFICO DE CARGA ────────────────────────────────────────────────────────
@@ -664,23 +744,37 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
     );
   }
 
+  // ── CARDS DE RESUMO (modo Por Treino) ───────────────────────────────────────
+  Widget _buildResumoVolume() {
+    const divisor = 1000.0;
+    final volumes =
+        _pontosVolume.map((p) => (p['volume'] as double) / divisor).toList();
+    final maxVol = volumes.reduce((a, b) => a > b ? a : b);
+    final diff = volumes.length >= 2 ? volumes.last - volumes.first : null;
+
+    return Row(children: [
+      _buildResumoCard('PICO', '${maxVol.toStringAsFixed(2)}t',
+          Icons.emoji_events, Colors.amberAccent),
+      const SizedBox(width: 12),
+      _buildResumoCard('TREINOS', '${_pontosVolume.length}', Icons.repeat,
+          Colors.blueAccent),
+      const SizedBox(width: 12),
+      _buildResumoCard(
+          'EVOLUÇÃO',
+          diff == null
+              ? '-'
+              : '${diff >= 0 ? '+' : ''}${diff.toStringAsFixed(2)}t',
+          diff != null && diff >= 0
+              ? Icons.trending_up
+              : Icons.trending_down,
+          diff != null && diff >= 0
+              ? Colors.greenAccent
+              : Colors.redAccent),
+    ]);
+  }
+
   // ── GRÁFICO DE TONELADAS ────────────────────────────────────────────────────
   Widget _buildGraficoVolume() {
-    if (_pontosVolume.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.04),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Center(
-          child: Text('Nenhum dado disponível.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70, fontSize: 14)),
-        ),
-      );
-    }
-
     const divisor = 1000.0;
     const unidade = 't';
 
@@ -702,64 +796,32 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
     const double larguraPonto = 56;
     final double larguraTotal = _pontosVolume.length * larguraPonto;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          _buildResumoCard(
-            'PICO',
-            '${maxVol.toStringAsFixed(2)}t',
-            Icons.emoji_events,
-            Colors.amberAccent,
-          ),
-          const SizedBox(width: 12),
-          _buildResumoCard('TREINOS', '${_pontosVolume.length}',
-              Icons.repeat, Colors.blueAccent),
-          const SizedBox(width: 12),
-          _buildResumoCard(
-            'EVOLUÇÃO',
-            () {
-              if (volumes.length < 2) return '-';
-              final diff = volumes.last - volumes.first;
-              return '${diff >= 0 ? '+' : ''}${diff.toStringAsFixed(2)}$unidade';
-            }(),
-            volumes.length >= 2 && volumes.last >= volumes.first
-                ? Icons.trending_up
-                : Icons.trending_down,
-            volumes.length >= 2 && volumes.last >= volumes.first
-                ? Colors.greenAccent
-                : Colors.redAccent,
-          ),
-        ]),
-        const SizedBox(height: 16),
-        Container(
+    return Container(
+      height: alturaGrafico + 60,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.03),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: SizedBox(
+          width: larguraTotal.clamp(300, double.infinity),
           height: alturaGrafico + 60,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.03),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white10),
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: SizedBox(
-              width: larguraTotal.clamp(300, double.infinity),
-              height: alturaGrafico + 60,
-              child: CustomPaint(
-                painter: VolumePainter(
-                  pontos: pontosAjustados,
-                  maxVol: maxVol,
-                  minVol: minVol,
-                  range: range,
-                  alturaGrafico: alturaGrafico,
-                  unidade: unidade,
-                  isToneladas: true,
-                ),
-              ),
+          child: CustomPaint(
+            painter: VolumePainter(
+              pontos: pontosAjustados,
+              maxVol: maxVol,
+              minVol: minVol,
+              range: range,
+              alturaGrafico: alturaGrafico,
+              unidade: unidade,
+              isToneladas: true,
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -828,6 +890,75 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
     );
   }
 
+  // ── LISTA HISTÓRICO (modo Por Treino) ───────────────────────────────────────
+  Widget _buildListaHistoricoVolume() {
+    const divisor = 1000.0;
+    final volMax = _pontosVolume
+        .map((p) => p['volume'] as double)
+        .reduce((a, b) => a > b ? a : b);
+
+    return Column(
+      children: _pontosVolume.reversed.map((p) {
+        final data = p['data'] as DateTime;
+        final volume = p['volume'] as double;
+        final nomeTreino = p['nome_treino'] as String;
+        final isPico = volume == volMax;
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: isPico
+                ? Colors.amberAccent.withOpacity(0.07)
+                : Colors.white.withOpacity(0.04),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: isPico
+                    ? Colors.amberAccent.withOpacity(0.3)
+                    : Colors.white10),
+          ),
+          child: Row(children: [
+            Icon(
+              isPico ? Icons.emoji_events : Icons.bar_chart_rounded,
+              color: isPico ? Colors.amberAccent : Colors.greenAccent,
+              size: 20,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                  '${DateFormat('dd/MM/yyyy').format(data)}'
+                  '${nomeTreino.isNotEmpty ? ' · $nomeTreino' : ''}',
+                  style: const TextStyle(
+                      color: Colors.white70, fontSize: 14)),
+            ),
+            Text('${(volume / divisor).toStringAsFixed(2)} t',
+                style: TextStyle(
+                    color: isPico ? Colors.amberAccent : Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold)),
+            if (isPico) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.amberAccent.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text('PICO',
+                    style: TextStyle(
+                        color: Colors.amberAccent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ]),
+        );
+      }).toList(),
+    );
+  }
+
   Widget _buildVazio() => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -846,17 +977,18 @@ class _EvolucaoPageState extends State<EvolucaoPage> {
         ),
       );
 
-  Widget _buildSemDados() => Container(
+  Widget _buildSemDados([String? mensagem]) => Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: Colors.white.withOpacity(0.04),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: const Center(
+        child: Center(
           child: Text(
-            'Nenhum dado encontrado para este exercício.\nVerifique se as cargas foram preenchidas.',
+            mensagem ??
+                'Nenhum dado encontrado para este exercício.\nVerifique se as cargas foram preenchidas.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+            style: const TextStyle(color: Colors.white70, fontSize: 14),
           ),
         ),
       );
